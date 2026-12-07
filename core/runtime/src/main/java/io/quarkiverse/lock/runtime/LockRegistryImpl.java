@@ -85,7 +85,7 @@ public class LockRegistryImpl implements LockRegistry {
         return name;
     }
 
-    /** The type of this registry's Lock Backend, as announced by the factory that created it. */
+    @Override
     public String backendType() {
         return backendType;
     }

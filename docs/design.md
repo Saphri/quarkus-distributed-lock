@@ -252,6 +252,8 @@ Meters (Micrometer dot-convention naming; per-backend naming-convention conversi
 
 Tag cardinality is bounded to `registry` + `backend` (+ `outcome`) — never the Lock Key, which is per-instance and unbounded; a cardinality-guard test fails the build if any meter carries one. A deadline expiry that carries a last backend error still counts as `wait_timeout`; the backend error stays in logs and is never a tag value.
 
+Outcomes are not exclusive: a Skipped `@Locked(onTimeout = SKIP)` invocation increments both `lock.acquisitions{outcome=wait_timeout}` (the Lock Registry observes the Wait Timeout deadline) and `lock.acquisitions{outcome=skipped}` (the Locked Method interceptor observes the Skip), so for SKIP methods `skipped` ⊆ `wait_timeout`.
+
 - Health check (planned, deferred): backend reachable, bucket present.
 - Debug log of owner id on contention (the value's `owner`/`host` fields make `nats kv get` useful for ops).
 

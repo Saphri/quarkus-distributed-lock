@@ -104,6 +104,8 @@ When a metrics backend is present, the lock meters appear on the Dev UI Observab
 
 Tags are bounded to `registry`, `backend` and — where listed — `outcome`. A meter never carries the Lock Key.
 
+The outcomes are not exclusive: a Skipped `@Locked(onTimeout = SKIP)` invocation increments both `lock.acquisitions{outcome=wait_timeout}` (the registry observes the Wait Timeout deadline) and `lock.acquisitions{outcome=skipped}` (the interceptor observes the Skip), so for SKIP methods `skipped` ⊆ `wait_timeout`.
+
 ## Building
 
 ```shell
