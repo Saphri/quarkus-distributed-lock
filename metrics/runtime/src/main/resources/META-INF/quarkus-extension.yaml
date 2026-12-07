@@ -1,0 +1,13 @@
+name: "Distributed Lock - Metrics"
+artifact: ${project.groupId}:${project.artifactId}:${project.version}
+metadata:
+  keywords:
+    - "lock"
+    - "distributed-lock"
+    - "metrics"
+    - "micrometer"
+  categories:
+    - "miscellaneous"
+  status: "experimental"
+  config:
+    - "quarkus.lock.metrics."

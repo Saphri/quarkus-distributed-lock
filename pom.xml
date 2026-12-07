@@ -23,6 +23,8 @@
         <module>core/deployment</module>
         <module>nats/runtime</module>
         <module>nats/deployment</module>
+        <module>metrics/runtime</module>
+        <module>metrics/deployment</module>
     </modules>
 
     <properties>
@@ -64,6 +66,16 @@
             <dependency>
                 <groupId>io.quarkiverse.lock</groupId>
                 <artifactId>quarkus-distributed-lock-nats-deployment</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.quarkiverse.lock</groupId>
+                <artifactId>quarkus-distributed-lock-metrics</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.quarkiverse.lock</groupId>
+                <artifactId>quarkus-distributed-lock-metrics-deployment</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

@@ -37,7 +37,7 @@ final class KeyState {
     static final long MAX_RENEW_RETRY_MILLIS = 1000;
 
     /** What the lease lifecycle of every key in one registry shares. */
-    record Leasing(String registry, LockBackend backend, ScheduledExecutorService scheduler,
+    record Leasing(String registry, String backendType, LockBackend backend, ScheduledExecutorService scheduler,
             Consumer<LockLostEvent> lostListener, Supplier<Instant> clock, LockListeners listeners) {
     }
 
@@ -245,7 +245,8 @@ final class KeyState {
             return heldToken;
         }
         if (held != null) {
-            leasing.listeners().release(key, Duration.between(heldToken.acquiredAt(), leasing.clock().get()));
+            leasing.listeners().release(leasing.registry(), leasing.backendType(), key,
+                    Duration.between(heldToken.acquiredAt(), leasing.clock().get()));
             try {
                 leasing.backend().release(held);
             } catch (RuntimeException e) {
@@ -307,11 +308,11 @@ final class KeyState {
             remote.unlock();
         }
         if (renewalOutcome != null) {
-            leasing.listeners().renewal(key, renewalOutcome);
+            leasing.listeners().renewal(leasing.registry(), leasing.backendType(), key, renewalOutcome);
         }
         if (lostEvent != null) {
             // the loss is reported before the LockLostEvent, so observers see it in the same order listeners do
-            leasing.listeners().leaseLoss(lostEvent.token());
+            leasing.listeners().leaseLoss(leasing.registry(), leasing.backendType(), lostEvent.token());
             try {
                 leasing.lostListener().accept(lostEvent);
             } catch (Throwable t) {

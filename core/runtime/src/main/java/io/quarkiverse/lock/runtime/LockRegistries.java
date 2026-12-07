@@ -107,6 +107,12 @@ public class LockRegistries {
         return lockListeners;
     }
 
+    /** The type of the backend a registry with this name uses. */
+    String backendType(String name) {
+        String n = name == null || name.isEmpty() ? LockRegistryName.DEFAULT : name;
+        return buildConfig.type(n);
+    }
+
     private LockRegistryImpl create(String name) {
         String type = buildConfig.type(name);
         LockBackendFactory factory = null;
@@ -120,7 +126,7 @@ public class LockRegistries {
             throw new IllegalStateException("No lock backend of type '" + type + "' for registry '" + name
                     + "'; add the extension providing it");
         }
-        LockRegistryImpl registry = new LockRegistryImpl(name, factory.create(name), instanceId,
+        LockRegistryImpl registry = new LockRegistryImpl(name, type, factory.create(name), instanceId,
                 config.waitTimeout(name), config.failOnLostLease(name), scheduler,
                 Infrastructure.getDefaultWorkerPool(), lostEvent::fire, listeners);
         LOG.debugf("Created lock registry '%s' of type '%s' (instance id %s)", name, type, instanceId);

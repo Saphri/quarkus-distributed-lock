@@ -24,52 +24,56 @@ final class LockListeners {
         this.listeners = List.copyOf(listeners);
     }
 
-    void acquisition(String key, Duration waitDuration, AcquisitionOutcome outcome, LockToken token) {
+    void acquisition(String registry, String backend, String key, Duration waitDuration, AcquisitionOutcome outcome,
+            LockToken token) {
         for (LockListener listener : listeners) {
             try {
-                listener.acquisition(key, waitDuration, outcome, token);
+                listener.acquisition(registry, backend, key, waitDuration, outcome, token);
             } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on acquisition of key '%s' (%s)", listener, key, outcome);
+                LOG.errorf(t, "Lock listener %s failed on acquisition of key '%s' in registry '%s' (%s)", listener, key,
+                        registry, outcome);
             }
         }
     }
 
-    void release(String key, Duration holdDuration) {
+    void release(String registry, String backend, String key, Duration holdDuration) {
         for (LockListener listener : listeners) {
             try {
-                listener.release(key, holdDuration);
+                listener.release(registry, backend, key, holdDuration);
             } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on release of key '%s'", listener, key);
+                LOG.errorf(t, "Lock listener %s failed on release of key '%s' in registry '%s'", listener, key, registry);
             }
         }
     }
 
-    void renewal(String key, RenewalOutcome outcome) {
+    void renewal(String registry, String backend, String key, RenewalOutcome outcome) {
         for (LockListener listener : listeners) {
             try {
-                listener.renewal(key, outcome);
+                listener.renewal(registry, backend, key, outcome);
             } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on renewal of key '%s' (%s)", listener, key, outcome);
+                LOG.errorf(t, "Lock listener %s failed on renewal of key '%s' in registry '%s' (%s)", listener, key,
+                        registry, outcome);
             }
         }
     }
 
-    void leaseLoss(LockToken token) {
+    void leaseLoss(String registry, String backend, LockToken token) {
         for (LockListener listener : listeners) {
             try {
-                listener.leaseLoss(token);
+                listener.leaseLoss(registry, backend, token);
             } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on lease loss of key '%s'", listener, token.key());
+                LOG.errorf(t, "Lock listener %s failed on lease loss of key '%s' in registry '%s'", listener,
+                        token.key(), registry);
             }
         }
     }
 
-    void skip(String key) {
+    void skip(String registry, String backend, String key) {
         for (LockListener listener : listeners) {
             try {
-                listener.skip(key);
+                listener.skip(registry, backend, key);
             } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on skip of key '%s'", listener, key);
+                LOG.errorf(t, "Lock listener %s failed on skip of key '%s' in registry '%s'", listener, key, registry);
             }
         }
     }
