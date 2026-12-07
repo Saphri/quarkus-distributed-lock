@@ -10,6 +10,7 @@ Status: experimental.
 |---|---|
 | `io.quarkiverse.lock:quarkus-distributed-lock` | `LockRegistry` API, `@Locked` interceptor, SPI, in-JVM backend (`in-memory`) |
 | `io.quarkiverse.lock:quarkus-distributed-lock-nats` | NATS JetStream KV backend (`nats`), on top of `quarkus-nats-jetstream-client` |
+| `io.quarkiverse.lock:quarkus-distributed-lock-metrics` | Micrometer metrics via a Lock Listener (opt-in; see [Metrics](#metrics)) |
 
 ## Usage
 
@@ -80,6 +81,28 @@ There is one KV bucket per registry, with `history=1` and `max_age` equal to the
 Waiters are woken by a bucket watcher on deletes and, with limit markers, on age-outs. They also poll with a 100ms to 1s backoff.
 
 At startup the extension creates the bucket if it is missing. Startup fails if an existing bucket has a different max age than the configured lease.
+
+## Metrics
+
+Metrics are opt-in: add the `io.quarkiverse.lock:quarkus-distributed-lock-metrics` module. It implements a Lock Listener against Micrometer (the module brings in `quarkus-micrometer`) and is completely inert when no `MeterRegistry` bean is present — no build failure, no warning spam. Set `quarkus.lock.metrics.enabled=false` (default `true`) to turn lock metrics off without removing the module.
+
+Export is your choice, and a registry extension or the OpenTelemetry bridge is required for export:
+
+- **Prometheus**: add `io.quarkus:quarkus-micrometer-registry-prometheus` and scrape `/q/metrics`.
+- **OTLP**: add `io.quarkus:quarkus-micrometer-opentelemetry`, which exports the Micrometer API via the OpenTelemetry SDK.
+
+When a metrics backend is present, the lock meters appear on the Dev UI Observability dashboard for free.
+
+| Meter | Type | Tags | Meaning |
+|---|---|---|---|
+| `lock.acquisitions` | counter | `registry`, `backend`, `outcome` | acquisition outcomes: `acquired`, `wait_timeout`, `error`, `skipped`; reentrant re-acquisitions count as `acquired` |
+| `lock.acquire.wait` | timer | `registry`, `backend` | wait time of successful acquisitions only; a timed-out acquisition's wait is the configured Wait Timeout, carried by the counter |
+| `lock.hold` | timer | `registry`, `backend` | acquire to release duration; the key signal for right-sizing the Lease |
+| `lock.lease.loss` | counter | `registry`, `backend` | Leases lost before their Owner released them |
+| `lock.renewals` | counter | `registry`, `backend`, `outcome` | Renewal outcomes: `success` \| `failure` |
+| `lock.active.keys` | gauge | `registry`, `backend` | Lock Keys with live local state in the registry (held or waited on) |
+
+Tags are bounded to `registry`, `backend` and — where listed — `outcome`. A meter never carries the Lock Key.
 
 ## Building
 

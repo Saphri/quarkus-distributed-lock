@@ -10,6 +10,8 @@ Multi-module Maven project (Quarkus extension) providing distributed locks with 
 | `core/deployment` | `quarkus-distributed-lock-deployment` | Build-time validation (`LockProcessor`), CDI wiring, `@Locked` interceptor registration |
 | `nats/runtime` | `quarkus-distributed-lock-nats` | NATS JetStream KV backend: leases, renewal, release notifications, fencing via revision |
 | `nats/deployment` | `quarkus-distributed-lock-nats-deployment` | Extension wiring for the NATS backend |
+| `metrics/runtime` | `quarkus-distributed-lock-metrics` | Micrometer metrics via a Lock Listener: acquisition, wait, hold, renewal, lease-loss and active-keys meters per registry and backend (opt-in) |
+| `metrics/deployment` | `quarkus-distributed-lock-metrics-deployment` | Extension wiring for the metrics module (registers the listener when a `MeterRegistry` is present) |
 | `integration-tests` | `quarkus-distributed-lock-integration-tests` | End-to-end tests (added to the reactor by default via the `it` profile; skipped when `performRelease=true`) |
 | `spike/` | standalone, not in the reactor | NATS KV spike (plain jnats + Testcontainers) |
 
