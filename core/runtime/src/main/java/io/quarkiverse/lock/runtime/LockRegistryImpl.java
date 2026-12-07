@@ -2,6 +2,7 @@ package io.quarkiverse.lock.runtime;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -15,7 +16,9 @@ import java.util.function.LongSupplier;
 import java.util.function.LongUnaryOperator;
 import java.util.function.Supplier;
 
+import io.quarkiverse.lock.AcquisitionOutcome;
 import io.quarkiverse.lock.DistributedLock;
+import io.quarkiverse.lock.LockListener;
 import io.quarkiverse.lock.LockLostEvent;
 import io.quarkiverse.lock.LockLostException;
 import io.quarkiverse.lock.LockRegistry;
@@ -44,14 +47,15 @@ public class LockRegistryImpl implements LockRegistry {
     private final boolean failOnLostLease;
     private final Executor worker;
     private final boolean nonBlocking;
+    private final LockListeners listeners;
     private final KeyState.Leasing leasing;
     private final ConcurrentHashMap<String, KeyState> states = new ConcurrentHashMap<>();
 
     public LockRegistryImpl(String name, LockBackend backend, String instanceId, Duration defaultWait,
             boolean failOnLostLease, ScheduledExecutorService scheduler, Executor worker,
-            Consumer<LockLostEvent> lostListener) {
-        this(name, backend, instanceId, defaultWait, failOnLostLease, scheduler, worker, lostListener, System::nanoTime,
-                AcquisitionEngine::randomJitter, Instant::now);
+            Consumer<LockLostEvent> lostListener, List<LockListener> listeners) {
+        this(name, backend, instanceId, defaultWait, failOnLostLease, scheduler, worker, lostListener, listeners,
+                System::nanoTime, AcquisitionEngine::randomJitter, Instant::now);
     }
 
     /**
@@ -60,15 +64,16 @@ public class LockRegistryImpl implements LockRegistry {
      */
     LockRegistryImpl(String name, LockBackend backend, String instanceId, Duration defaultWait,
             boolean failOnLostLease, ScheduledExecutorService scheduler, Executor worker,
-            Consumer<LockLostEvent> lostListener, LongSupplier nanoTime, LongUnaryOperator jitter,
-            Supplier<Instant> wallClock) {
+            Consumer<LockLostEvent> lostListener, List<LockListener> listeners, LongSupplier nanoTime,
+            LongUnaryOperator jitter, Supplier<Instant> wallClock) {
         this.name = name;
         this.backend = backend;
         this.engine = new AcquisitionEngine(name, backend, instanceId, nanoTime, jitter);
         this.defaultWait = defaultWait;
         this.failOnLostLease = failOnLostLease;
         this.worker = worker;
-        this.leasing = new KeyState.Leasing(name, backend, scheduler, lostListener, wallClock);
+        this.listeners = new LockListeners(listeners);
+        this.leasing = new KeyState.Leasing(name, backend, scheduler, lostListener, wallClock, this.listeners);
         Set<Capability> caps = backend.capabilities();
         this.nonBlocking = caps.contains(Capability.NON_BLOCKING);
     }
@@ -179,6 +184,7 @@ public class LockRegistryImpl implements LockRegistry {
                     + "' is not allowed on an event-loop thread; use executeLockedAsync or a Uni-returning @Locked method");
         }
         Thread me = Thread.currentThread();
+        long start = engine.clock().getAsLong();
         long deadline = engine.deadline(wait);
         KeyState s = ref(key);
         boolean acquired = false;
@@ -188,21 +194,34 @@ public class LockRegistryImpl implements LockRegistry {
             }
             try {
                 if (s.holdCount(me) > 1) {
+                    // a reentrant re-acquisition folds in: nothing was waited for and the same lease is held
+                    listeners.acquisition(key, Duration.ZERO, AcquisitionOutcome.ACQUIRED, s.token());
                     acquired = true;
                     return;
                 }
                 acquireRemote(s, wait, deadline, interruptible);
+                listeners.acquisition(key, elapsed(start), AcquisitionOutcome.ACQUIRED, s.token());
                 acquired = true;
             } finally {
                 if (!acquired) {
                     s.exit(me);
                 }
             }
+        } catch (LockTimeoutException e) {
+            listeners.acquisition(key, elapsed(start), AcquisitionOutcome.WAIT_TIMEOUT, null);
+            throw e;
+        } catch (InterruptedException | RuntimeException e) {
+            listeners.acquisition(key, elapsed(start), AcquisitionOutcome.ERROR, null);
+            throw e;
         } finally {
             if (!acquired) {
                 unref(s);
             }
         }
+    }
+
+    private Duration elapsed(long startNanos) {
+        return Duration.ofNanos(engine.clock().getAsLong() - startNanos);
     }
 
     private void acquireRemote(KeyState s, Duration wait, long deadline, boolean interruptible)
@@ -299,6 +318,7 @@ public class LockRegistryImpl implements LockRegistry {
 
         private final String key;
         private final Duration wait;
+        private final long startNanos;
         private final long deadline;
         private final KeyState state;
         private final AcquisitionEngine.Attempt attempt;
@@ -309,6 +329,7 @@ public class LockRegistryImpl implements LockRegistry {
         AsyncAcquisition(String key, Duration wait) {
             this.key = key;
             this.wait = wait;
+            this.startNanos = engine.clock().getAsLong();
             this.deadline = engine.deadline(wait);
             this.attempt = engine.attempt(key, wait, deadline);
             this.state = ref(key);
@@ -365,10 +386,12 @@ public class LockRegistryImpl implements LockRegistry {
                 try {
                     state.onAcquired(lease);
                 } catch (RuntimeException e) {
+                    listeners.acquisition(key, elapsed(startNanos), AcquisitionOutcome.ERROR, null);
                     releaseNow();
                     result.completeExceptionally(e);
                     return;
                 }
+                listeners.acquisition(key, elapsed(startNanos), AcquisitionOutcome.ACQUIRED, state.token());
                 if (!result.complete(this)) {
                     // cancelled meanwhile
                     releaseNow();
@@ -379,6 +402,8 @@ public class LockRegistryImpl implements LockRegistry {
         }
 
         private void fail(Throwable t) {
+            listeners.acquisition(key, elapsed(startNanos),
+                    t instanceof LockTimeoutException ? AcquisitionOutcome.WAIT_TIMEOUT : AcquisitionOutcome.ERROR, null);
             result.completeExceptionally(t);
             abandon();
         }
