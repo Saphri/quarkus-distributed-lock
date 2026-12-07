@@ -85,6 +85,9 @@ class LockListenerTest {
 
         assertThat(listener.acquisitions).hasSize(1);
         RecordingListener.Acquisition acquired = listener.acquisitions.get(0);
+        // every event carries the identity of the registry it belongs to
+        assertThat(acquired.registry()).isEqualTo("test");
+        assertThat(acquired.backend()).isEqualTo("fake");
         assertThat(acquired.key()).isEqualTo("k");
         assertThat(acquired.outcome()).isEqualTo(AcquisitionOutcome.ACQUIRED);
         // granted on the first attempt and the fake clock did not move: nothing was waited for
@@ -92,7 +95,8 @@ class LockListenerTest {
         assertThat(acquired.token().key()).isEqualTo("k");
         assertThat(acquired.token().fencing()).isEqualTo(1);
 
-        assertThat(listener.releases).containsExactly(new RecordingListener.Release("k", Duration.ofMillis(500)));
+        assertThat(listener.releases)
+                .containsExactly(new RecordingListener.Release("test", "fake", "k", Duration.ofMillis(500)));
         assertThat(listener.renewals).isEmpty();
         assertThat(listener.losses).isEmpty();
         assertThat(listener.skips).isEmpty();
@@ -110,6 +114,8 @@ class LockListenerTest {
 
         assertThat(listener.acquisitions).hasSize(1);
         RecordingListener.Acquisition timedOut = listener.acquisitions.get(0);
+        assertThat(timedOut.registry()).isEqualTo("test");
+        assertThat(timedOut.backend()).isEqualTo("fake");
         assertThat(timedOut.key()).isEqualTo("k");
         assertThat(timedOut.outcome()).isEqualTo(AcquisitionOutcome.WAIT_TIMEOUT);
         // the wait ran until the deadline, which the fake clock measures exactly
@@ -158,6 +164,8 @@ class LockListenerTest {
                         e -> assertThat(e.getCause()).isInstanceOf(InterruptedException.class));
         assertThat(listener.acquisitions).hasSize(2);
         RecordingListener.Acquisition interrupted = listener.acquisitions.get(1);
+        assertThat(interrupted.registry()).isEqualTo("test");
+        assertThat(interrupted.backend()).isEqualTo("fake");
         assertThat(interrupted.key()).isEqualTo("k");
         assertThat(interrupted.outcome()).isEqualTo(AcquisitionOutcome.ERROR);
         assertThat(interrupted.token()).isNull();
@@ -232,7 +240,7 @@ class LockListenerTest {
         Executor failingWorker = r -> {
             throw new IllegalStateException("worker down");
         };
-        LockRegistryImpl registry = new LockRegistryImpl("test", backend, "jvm-1", LONG_WAIT, false, scheduler,
+        LockRegistryImpl registry = new LockRegistryImpl("test", "fake", backend, "jvm-1", LONG_WAIT, false, scheduler,
                 failingWorker, lostEvent::complete, List.of(listener), clock::get, ms -> ms, wallClock::get);
         assertThatThrownBy(() -> registry.executeLockedAsync("k", LONG_WAIT, () -> Uni.createFrom().item("never"))
                 .await().atMost(Duration.ofSeconds(5)))
@@ -257,7 +265,8 @@ class LockListenerTest {
         awaitUntil(() -> !listener.renewals.isEmpty(), "a renewal event");
 
         // renewals keep firing on the scheduler thread until release; every one of them is a success
-        assertThat(listener.renewals.get(0)).isEqualTo(new RecordingListener.Renewal("k", RenewalOutcome.SUCCESS));
+        assertThat(listener.renewals.get(0))
+                .isEqualTo(new RecordingListener.Renewal("test", "fake", "k", RenewalOutcome.SUCCESS));
         lock.unlock();
         awaitUntil(() -> listener.releases.size() == 1, "the release event");
         int renewalsAtRelease = listener.renewals.size();
@@ -275,8 +284,10 @@ class LockListenerTest {
         lock.lock();
         awaitUntil(() -> listener.renewals.size() >= 2, "a failed and a successful renewal event");
 
-        assertThat(listener.renewals.get(0)).isEqualTo(new RecordingListener.Renewal("k", RenewalOutcome.FAILURE));
-        assertThat(listener.renewals.get(1)).isEqualTo(new RecordingListener.Renewal("k", RenewalOutcome.SUCCESS));
+        assertThat(listener.renewals.get(0))
+                .isEqualTo(new RecordingListener.Renewal("test", "fake", "k", RenewalOutcome.FAILURE));
+        assertThat(listener.renewals.get(1))
+                .isEqualTo(new RecordingListener.Renewal("test", "fake", "k", RenewalOutcome.SUCCESS));
         lock.unlock();
     }
 
@@ -293,8 +304,11 @@ class LockListenerTest {
 
         // the loss is reported as a Lease Loss carrying the token of the lost lease
         assertThat(listener.losses).hasSize(1);
-        assertThat(listener.losses.get(0).key()).isEqualTo("k");
-        assertThat(listener.losses.get(0).fencing()).isEqualTo(1);
+        RecordingListener.LeaseLoss loss = listener.losses.get(0);
+        assertThat(loss.registry()).isEqualTo("test");
+        assertThat(loss.backend()).isEqualTo("fake");
+        assertThat(loss.token().key()).isEqualTo("k");
+        assertThat(loss.token().fencing()).isEqualTo(1);
         // and the existing LockLostEvent still fires, unchanged: stolen means no renewal error as cause
         LockLostEvent lost = lostEvent.join();
         assertThat(lost.token().fencing()).isEqualTo(1);
@@ -312,13 +326,14 @@ class LockListenerTest {
     void aFailingListenerIsContainedAndLogged() throws InterruptedException {
         LockListener failing = new LockListener() {
             @Override
-            public void acquisition(String key, Duration waitDuration, AcquisitionOutcome outcome, LockToken token) {
+            public void acquisition(String registry, String backend, String key, Duration waitDuration,
+                    AcquisitionOutcome outcome, LockToken token) {
                 throw new IllegalStateException("listener boom");
             }
         };
         CapturedLog log = new CapturedLog(LockListeners.class);
         try {
-            LockRegistryImpl registry = new LockRegistryImpl("test", backend, "jvm-1", LONG_WAIT, false, scheduler,
+            LockRegistryImpl registry = new LockRegistryImpl("test", "fake", backend, "jvm-1", LONG_WAIT, false, scheduler,
                     Runnable::run, lostEvent::complete, List.of(failing, listener), clock::get, ms -> ms, wallClock::get);
 
             // the lock lifecycle completes normally and the surviving listener still gets every event
@@ -336,7 +351,7 @@ class LockListenerTest {
     // ------------------------------------------------------------------ fixtures
 
     private LockRegistryImpl registry() {
-        return new LockRegistryImpl("test", backend, "jvm-1", LONG_WAIT, false, scheduler, Runnable::run,
+        return new LockRegistryImpl("test", "fake", backend, "jvm-1", LONG_WAIT, false, scheduler, Runnable::run,
                 lostEvent::complete, List.of(listener), clock::get, ms -> ms, wallClock::get);
     }
 
@@ -396,44 +411,52 @@ class LockListenerTest {
     /** Records every event in order, thread-safely: renewals and lease loss fire on the scheduler thread. */
     private final class RecordingListener implements LockListener {
 
-        record Acquisition(String key, Duration waitDuration, AcquisitionOutcome outcome, LockToken token) {
+        record Acquisition(String registry, String backend, String key, Duration waitDuration,
+                AcquisitionOutcome outcome, LockToken token) {
         }
 
-        record Release(String key, Duration hold) {
+        record Release(String registry, String backend, String key, Duration hold) {
         }
 
-        record Renewal(String key, RenewalOutcome outcome) {
+        record Renewal(String registry, String backend, String key, RenewalOutcome outcome) {
+        }
+
+        record LeaseLoss(String registry, String backend, LockToken token) {
+        }
+
+        record Skip(String registry, String backend, String key) {
         }
 
         final List<Acquisition> acquisitions = new CopyOnWriteArrayList<>();
         final List<Release> releases = new CopyOnWriteArrayList<>();
         final List<Renewal> renewals = new CopyOnWriteArrayList<>();
-        final List<LockToken> losses = new CopyOnWriteArrayList<>();
-        final List<String> skips = new CopyOnWriteArrayList<>();
+        final List<LeaseLoss> losses = new CopyOnWriteArrayList<>();
+        final List<Skip> skips = new CopyOnWriteArrayList<>();
 
         @Override
-        public void acquisition(String key, Duration wait, AcquisitionOutcome outcome, LockToken token) {
-            acquisitions.add(new Acquisition(key, wait, outcome, token));
+        public void acquisition(String registry, String backend, String key, Duration wait,
+                AcquisitionOutcome outcome, LockToken token) {
+            acquisitions.add(new Acquisition(registry, backend, key, wait, outcome, token));
         }
 
         @Override
-        public void release(String key, Duration hold) {
-            releases.add(new Release(key, hold));
+        public void release(String registry, String backend, String key, Duration hold) {
+            releases.add(new Release(registry, backend, key, hold));
         }
 
         @Override
-        public void renewal(String key, RenewalOutcome outcome) {
-            renewals.add(new Renewal(key, outcome));
+        public void renewal(String registry, String backend, String key, RenewalOutcome outcome) {
+            renewals.add(new Renewal(registry, backend, key, outcome));
         }
 
         @Override
-        public void leaseLoss(LockToken token) {
-            losses.add(token);
+        public void leaseLoss(String registry, String backend, LockToken token) {
+            losses.add(new LeaseLoss(registry, backend, token));
         }
 
         @Override
-        public void skip(String key) {
-            skips.add(key);
+        public void skip(String registry, String backend, String key) {
+            skips.add(new Skip(registry, backend, key));
         }
     }
 

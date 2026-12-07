@@ -63,7 +63,7 @@ public class LockedInterceptor {
                     });
                     if (!ran.get()) {
                         // tryExecuteLocked cannot tell a skipped void method from one that was executed
-                        registries.lockListeners().skip(key);
+                        registries.lockListeners().skip(registry.name(), registries.backendType(registry.name()), key);
                     }
                     return null;
                 }
@@ -89,7 +89,7 @@ public class LockedInterceptor {
         Uni<Object> u = registry.executeLockedAsync(key, wait, task);
         if (plan.onTimeout == OnTimeout.SKIP) {
             u = u.onFailure(LockTimeoutException.class).recoverWithItem(e -> {
-                registries.lockListeners().skip(key);
+                registries.lockListeners().skip(registry.name(), registries.backendType(registry.name()), key);
                 return null;
             });
         }
