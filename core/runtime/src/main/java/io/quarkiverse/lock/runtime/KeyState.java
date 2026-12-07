@@ -19,6 +19,7 @@ import org.jboss.logging.Logger;
 
 import io.quarkiverse.lock.LockLostEvent;
 import io.quarkiverse.lock.LockToken;
+import io.quarkiverse.lock.RenewalOutcome;
 import io.quarkiverse.lock.spi.Lease;
 import io.quarkiverse.lock.spi.LockBackend;
 
@@ -37,7 +38,7 @@ final class KeyState {
 
     /** What the lease lifecycle of every key in one registry shares. */
     record Leasing(String registry, LockBackend backend, ScheduledExecutorService scheduler,
-            Consumer<LockLostEvent> lostListener, Supplier<Instant> clock) {
+            Consumer<LockLostEvent> lostListener, Supplier<Instant> clock, LockListeners listeners) {
     }
 
     final String key;
@@ -238,11 +239,13 @@ final class KeyState {
             remote.unlock();
         }
         if (wasLost) {
+            // the lease is gone: no release event, the loss was reported as a Lease Loss
             LOG.warnf("Released lock '%s' in registry '%s' whose lease (fencing %d) had been lost", key, leasing.registry(),
                     heldToken.fencing());
             return heldToken;
         }
         if (held != null) {
+            leasing.listeners().release(key, Duration.between(heldToken.acquiredAt(), leasing.clock().get()));
             try {
                 leasing.backend().release(held);
             } catch (RuntimeException e) {
@@ -269,6 +272,7 @@ final class KeyState {
 
     private void renew(Lease expected) {
         LockLostEvent lostEvent = null;
+        RenewalOutcome renewalOutcome = null;
         remote.lock();
         try {
             if (lease != expected || lost) {
@@ -281,6 +285,7 @@ final class KeyState {
                     lease = r;
                     token = new LockToken(key, r.ownerId(), r.fencing(), token.acquiredAt());
                     scheduleRenewal(r, renewInterval(r));
+                    renewalOutcome = RenewalOutcome.SUCCESS;
                 } else {
                     lostEvent = markLost(null);
                 }
@@ -293,6 +298,7 @@ final class KeyState {
                 } else {
                     LOG.debugf(e, "Renewal of lock '%s' in registry '%s' failed, retrying", key, leasing.registry());
                     scheduleRenewal(expected, Math.max(10, Math.min(MAX_RENEW_RETRY_MILLIS, (remaining - safety) / 2)));
+                    renewalOutcome = RenewalOutcome.FAILURE;
                 }
             }
         } catch (Throwable t) {
@@ -300,7 +306,12 @@ final class KeyState {
         } finally {
             remote.unlock();
         }
+        if (renewalOutcome != null) {
+            leasing.listeners().renewal(key, renewalOutcome);
+        }
         if (lostEvent != null) {
+            // the loss is reported before the LockLostEvent, so observers see it in the same order listeners do
+            leasing.listeners().leaseLoss(lostEvent.token());
             try {
                 leasing.lostListener().accept(lostEvent);
             } catch (Throwable t) {

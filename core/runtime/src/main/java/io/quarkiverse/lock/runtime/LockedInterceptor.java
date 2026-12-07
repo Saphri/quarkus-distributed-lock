@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
@@ -55,7 +56,15 @@ public class LockedInterceptor {
                 return u.subscribeAsCompletionStage();
             default:
                 if (plan.onTimeout == OnTimeout.SKIP) {
-                    registry.tryExecuteLocked(key, wait, ctx::proceed);
+                    AtomicBoolean ran = new AtomicBoolean();
+                    registry.tryExecuteLocked(key, wait, () -> {
+                        ran.set(true);
+                        return ctx.proceed();
+                    });
+                    if (!ran.get()) {
+                        // tryExecuteLocked cannot tell a skipped void method from one that was executed
+                        registries.lockListeners().skip(key);
+                    }
                     return null;
                 }
                 return registry.executeLocked(key, wait, ctx::proceed);
@@ -79,7 +88,10 @@ public class LockedInterceptor {
             java.util.function.Supplier<Uni<Object>> task) {
         Uni<Object> u = registry.executeLockedAsync(key, wait, task);
         if (plan.onTimeout == OnTimeout.SKIP) {
-            u = u.onFailure(LockTimeoutException.class).recoverWithNull();
+            u = u.onFailure(LockTimeoutException.class).recoverWithItem(e -> {
+                registries.lockListeners().skip(key);
+                return null;
+            });
         }
         return u;
     }

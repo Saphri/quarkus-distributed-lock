@@ -374,7 +374,7 @@ class AcquisitionEngineTest {
 
     private LockRegistryImpl registry(LongUnaryOperator jitter, Executor worker, boolean failOnLostLease) {
         return new LockRegistryImpl("test", backend, "jvm-1", LONG_WAIT, failOnLostLease, scheduler, worker,
-                e -> lostListener.accept(e), clock::get, jitter, wallClock::get);
+                e -> lostListener.accept(e), List.of(), clock::get, jitter, wallClock::get);
     }
 
     private void drainWorker() {
