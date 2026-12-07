@@ -26,7 +26,6 @@ import io.quarkiverse.lock.LockRegistry;
 import io.quarkiverse.lock.LockToken;
 import io.quarkiverse.lock.RenewalOutcome;
 import io.quarkiverse.lock.runtime.LockRegistries;
-import io.quarkiverse.lock.runtime.LockRegistryImpl;
 import io.quarkus.runtime.StartupEvent;
 
 /**
@@ -169,10 +168,7 @@ public class MicrometerLockListener implements LockListener {
         }
         LockRegistry lockRegistry = registryLookup.apply(registry);
         if (lockRegistry != null) {
-            Gauge.builder(ACTIVE_KEYS, lockRegistry, LockRegistry::activeKeys)
-                    .tags(identity(registry, backend))
-                    .description("Number of keys with live local state in the registry")
-                    .register(meterRegistry);
+            registerActiveKeysGauge(lockRegistry, backend);
         }
     }
 
@@ -181,9 +177,13 @@ public class MicrometerLockListener implements LockListener {
         if (!gaugesBound.add(name)) {
             return;
         }
-        String backend = registry instanceof LockRegistryImpl impl ? impl.backendType() : "unknown";
+        registerActiveKeysGauge(registry, registry.backendType());
+    }
+
+    /** The shared active-keys gauge of the startup and lazy binding paths. */
+    private void registerActiveKeysGauge(LockRegistry registry, String backend) {
         Gauge.builder(ACTIVE_KEYS, registry, LockRegistry::activeKeys)
-                .tags(identity(name, backend))
+                .tags(identity(registry.name(), backend))
                 .description("Number of keys with live local state in the registry")
                 .register(meterRegistry);
     }

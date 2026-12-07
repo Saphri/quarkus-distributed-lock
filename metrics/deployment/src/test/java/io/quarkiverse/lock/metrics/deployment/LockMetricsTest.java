@@ -142,9 +142,14 @@ class LockMetricsTest {
         assertThat(lockMeters).isNotEmpty();
         for (Meter m : lockMeters) {
             Set<String> keys = m.getId().getTags().stream().map(Tag::getKey).collect(Collectors.toSet());
-            // the only tags ever are the registry identity and, where spec'd, the outcome
-            assertThat(keys).contains("registry", "backend").doesNotContain("key");
-            assertThat(keys).hasSizeLessThanOrEqualTo(3);
+            // the lock key is never a tag: cardinality stays bounded by registries and backends
+            assertThat(keys).doesNotContain("key");
+            // exactly the spec'd tags per meter name, nothing else
+            if (m.getId().getName().equals("lock.acquisitions") || m.getId().getName().equals("lock.renewals")) {
+                assertThat(keys).containsExactlyInAnyOrder("registry", "backend", "outcome");
+            } else {
+                assertThat(keys).containsExactlyInAnyOrder("registry", "backend");
+            }
         }
     }
 

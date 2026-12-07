@@ -2,6 +2,7 @@ package io.quarkiverse.lock.runtime;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.function.Consumer;
 
 import org.jboss.logging.Logger;
 
@@ -26,54 +27,42 @@ final class LockListeners {
 
     void acquisition(String registry, String backend, String key, Duration waitDuration, AcquisitionOutcome outcome,
             LockToken token) {
-        for (LockListener listener : listeners) {
-            try {
-                listener.acquisition(registry, backend, key, waitDuration, outcome, token);
-            } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on acquisition of key '%s' in registry '%s' (%s)", listener, key,
-                        registry, outcome);
-            }
-        }
+        fanOut(listener -> listener.acquisition(registry, backend, key, waitDuration, outcome, token), "acquisition",
+                key, registry, outcome);
     }
 
     void release(String registry, String backend, String key, Duration holdDuration) {
-        for (LockListener listener : listeners) {
-            try {
-                listener.release(registry, backend, key, holdDuration);
-            } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on release of key '%s' in registry '%s'", listener, key, registry);
-            }
-        }
+        fanOut(listener -> listener.release(registry, backend, key, holdDuration), "release", key, registry, null);
     }
 
     void renewal(String registry, String backend, String key, RenewalOutcome outcome) {
-        for (LockListener listener : listeners) {
-            try {
-                listener.renewal(registry, backend, key, outcome);
-            } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on renewal of key '%s' in registry '%s' (%s)", listener, key,
-                        registry, outcome);
-            }
-        }
+        fanOut(listener -> listener.renewal(registry, backend, key, outcome), "renewal", key, registry, outcome);
     }
 
     void leaseLoss(String registry, String backend, LockToken token) {
-        for (LockListener listener : listeners) {
-            try {
-                listener.leaseLoss(registry, backend, token);
-            } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on lease loss of key '%s' in registry '%s'", listener,
-                        token.key(), registry);
-            }
-        }
+        fanOut(listener -> listener.leaseLoss(registry, backend, token), "lease loss", token.key(), registry, null);
     }
 
     void skip(String registry, String backend, String key) {
+        fanOut(listener -> listener.skip(registry, backend, key), "skip", key, registry, null);
+    }
+
+    /**
+     * Invokes {@code invoke} on every listener; a throwing one is contained and logged with the given action, key and
+     * registry (plus an optional detail, e.g. the outcome).
+     */
+    private void fanOut(Consumer<LockListener> invoke, String action, String key, String registry, Object detail) {
         for (LockListener listener : listeners) {
             try {
-                listener.skip(registry, backend, key);
+                invoke.accept(listener);
             } catch (Throwable t) {
-                LOG.errorf(t, "Lock listener %s failed on skip of key '%s' in registry '%s'", listener, key, registry);
+                if (detail == null) {
+                    LOG.errorf(t, "Lock listener %s failed on %s of key '%s' in registry '%s'", listener, action, key,
+                            registry);
+                } else {
+                    LOG.errorf(t, "Lock listener %s failed on %s of key '%s' in registry '%s' (%s)", listener, action,
+                            key, registry, detail);
+                }
             }
         }
     }

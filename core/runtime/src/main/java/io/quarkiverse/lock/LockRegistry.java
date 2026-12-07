@@ -25,6 +25,11 @@ public interface LockRegistry {
     String name();
 
     /**
+     * The configured Lock Backend type for this registry, e.g. {@code in-memory} or {@code nats}.
+     */
+    String backendType();
+
+    /**
      * The wait timeout used by the methods that take no explicit wait, and by {@code @Locked} methods that declare no
      * {@code waitTimeout}. {@link Duration#ZERO} means a single attempt.
      */

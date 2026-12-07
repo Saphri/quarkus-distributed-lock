@@ -137,6 +137,12 @@ class MicrometerLockListenerTest {
             Set<String> keys = meter.getId().getTags().stream().map(Tag::getKey).collect(Collectors.toSet());
             // the lock key is never a tag: cardinality stays bounded by registries and backends
             assertThat(keys).doesNotContain("key");
+            // exactly the spec'd tags per meter name, nothing else
+            if (meter.getId().getName().equals("lock.acquisitions") || meter.getId().getName().equals("lock.renewals")) {
+                assertThat(keys).containsExactlyInAnyOrder("registry", "backend", "outcome");
+            } else {
+                assertThat(keys).containsExactlyInAnyOrder("registry", "backend");
+            }
             assertThat(meter.getId().getTag("registry")).isEqualTo(REGISTRY);
             assertThat(meter.getId().getTag("backend")).isEqualTo(BACKEND);
         }
@@ -212,6 +218,11 @@ class MicrometerLockListenerTest {
         @Override
         public String name() {
             return name;
+        }
+
+        @Override
+        public String backendType() {
+            return BACKEND;
         }
 
         @Override
