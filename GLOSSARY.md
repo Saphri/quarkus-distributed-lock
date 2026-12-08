@@ -62,6 +62,12 @@ _Avoid_: recursion, nesting, self-lock
 A provider that keeps at most one lease per Lock Key across all JVMs, chosen per registry by configuration. v1: `in-memory` (core default) and `nats`. The SPI stays open for future providers.
 _Avoid_: provider, driver, service, implementation
 
+### Observability
+
+**Lock Listener**:
+An extension point observing a Lease's lifecycle — acquisition, release, Renewal, Lease Loss — without coupling a Lock Registry or Lock Backend to any monitoring system. Metrics is one Lock Listener implementation.
+_Avoid_: hook, callback, interceptor (reserved for the Locked Method mechanism)
+
 ### Contention
 
 **Wait Timeout**:

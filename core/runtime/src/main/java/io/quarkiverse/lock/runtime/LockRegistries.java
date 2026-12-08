@@ -1,5 +1,7 @@
 package io.quarkiverse.lock.runtime;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +25,7 @@ import jakarta.inject.Singleton;
 
 import org.jboss.logging.Logger;
 
+import io.quarkiverse.lock.LockListener;
 import io.quarkiverse.lock.LockLostEvent;
 import io.quarkiverse.lock.LockRegistry;
 import io.quarkiverse.lock.LockRegistryName;
@@ -43,16 +46,25 @@ public class LockRegistries {
     private final LockRuntimeConfig config;
     private final Instance<LockBackendFactory> factories;
     private final Event<LockLostEvent> lostEvent;
+    private final List<LockListener> listeners;
+    private final LockListeners lockListeners;
     private final String instanceId;
     private final ScheduledExecutorService scheduler;
 
     @Inject
     public LockRegistries(LockBuildTimeConfig buildConfig, LockRuntimeConfig config,
-            @Any Instance<LockBackendFactory> factories, Event<LockLostEvent> lostEvent) {
+            @Any Instance<LockBackendFactory> factories, Event<LockLostEvent> lostEvent,
+            @Any Instance<LockListener> listeners) {
         this.buildConfig = buildConfig;
         this.config = config;
         this.factories = factories;
         this.lostEvent = lostEvent;
+        List<LockListener> registered = new ArrayList<>();
+        for (LockListener listener : listeners) {
+            registered.add(listener);
+        }
+        this.listeners = List.copyOf(registered);
+        this.lockListeners = new LockListeners(this.listeners);
         this.instanceId = config.instanceId().orElseGet(LockRegistries::defaultInstanceId);
         AtomicInteger n = new AtomicInteger();
         ScheduledThreadPoolExecutor ex = new ScheduledThreadPoolExecutor(2, r -> {
@@ -87,6 +99,20 @@ public class LockRegistries {
         return Map.copyOf(registries);
     }
 
+    /**
+     * The fan-out of lifecycle events to the registered {@link LockListener}s; the Locked Method interceptor uses it
+     * for Skip, which a registry cannot observe.
+     */
+    LockListeners lockListeners() {
+        return lockListeners;
+    }
+
+    /** The type of the backend a registry with this name uses. */
+    String backendType(String name) {
+        String n = name == null || name.isEmpty() ? LockRegistryName.DEFAULT : name;
+        return buildConfig.type(n);
+    }
+
     private LockRegistryImpl create(String name) {
         String type = buildConfig.type(name);
         LockBackendFactory factory = null;
@@ -100,9 +126,9 @@ public class LockRegistries {
             throw new IllegalStateException("No lock backend of type '" + type + "' for registry '" + name
                     + "'; add the extension providing it");
         }
-        LockRegistryImpl registry = new LockRegistryImpl(name, factory.create(name), instanceId,
+        LockRegistryImpl registry = new LockRegistryImpl(name, type, factory.create(name), instanceId,
                 config.waitTimeout(name), config.failOnLostLease(name), scheduler,
-                Infrastructure.getDefaultWorkerPool(), lostEvent::fire);
+                Infrastructure.getDefaultWorkerPool(), lostEvent::fire, listeners);
         LOG.debugf("Created lock registry '%s' of type '%s' (instance id %s)", name, type, instanceId);
         return registry;
     }

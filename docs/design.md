@@ -237,8 +237,24 @@ Renewal runs on a small dedicated scheduler (or Vert.x timers), never on the cal
 
 ## 7. Observability
 
-- Micrometer (optional): `lock.acquire.time`, `lock.held.time`, `lock.acquire.failures{reason}`, `lock.lost` per registry.
-- Health check: backend reachable, bucket present.
+Metrics are opt-in via the `metrics` module pair (`metrics/runtime`, artifact `quarkus-distributed-lock-metrics`; `metrics/deployment`, artifact `quarkus-distributed-lock-metrics-deployment`). It implements a Lock Listener against Micrometer (depends on `io.quarkus:quarkus-micrometer`) and is completely inert when no `MeterRegistry` bean is present — no build failure, no warning. Turn it off with `quarkus.lock.metrics.enabled=false` (runtime config, default `true`). The export destination stays the app's choice: a registry extension such as Prometheus (`quarkus-micrometer-registry-prometheus`) or the `quarkus-micrometer-opentelemetry` bridge for OTLP; the library never depends on an exporter.
+
+Meters (Micrometer dot-convention naming; per-backend naming-convention conversion is delegated to the registry):
+
+| Meter | Type | Tags | Meaning |
+|---|---|---|---|
+| `lock.acquisitions` | counter | `registry`, `backend`, `outcome` | acquisition outcomes: `acquired`, `wait_timeout`, `error`, `skipped`; reentrant re-acquisitions fold into `acquired` |
+| `lock.acquire.wait` | timer | `registry`, `backend` | wait time of successful acquisitions only (a timed-out acquisition's wait is the configured Wait Timeout by definition — the counter carries it) |
+| `lock.hold` | timer | `registry`, `backend` | acquire → release duration; the key signal for right-sizing the Lease |
+| `lock.lease.loss` | counter | `registry`, `backend` | Leases lost before their Owner released them |
+| `lock.renewals` | counter | `registry`, `backend`, `outcome` | Renewal outcomes: `success` \| `failure` |
+| `lock.active.keys` | gauge | `registry`, `backend` | bound to the Lock Registry's active-keys view |
+
+Tag cardinality is bounded to `registry` + `backend` (+ `outcome`) — never the Lock Key, which is per-instance and unbounded; a cardinality-guard test fails the build if any meter carries one. A deadline expiry that carries a last backend error still counts as `wait_timeout`; the backend error stays in logs and is never a tag value.
+
+Outcomes are not exclusive: a Skipped `@Locked(onTimeout = SKIP)` invocation increments both `lock.acquisitions{outcome=wait_timeout}` (the Lock Registry observes the Wait Timeout deadline) and `lock.acquisitions{outcome=skipped}` (the Locked Method interceptor observes the Skip), so for SKIP methods `skipped` ⊆ `wait_timeout`.
+
+- Health check (planned, deferred): backend reachable, bucket present.
 - Debug log of owner id on contention (the value's `owner`/`host` fields make `nats kv get` useful for ops).
 
 ## 8. Module layout and naming
@@ -251,7 +267,7 @@ nats/{runtime,deployment}        NATS KV backend (depends on the same quarkivers
 integration-tests/               dev-services based, JVM + native
 ```
 
-Dependency note: there was no standalone NATS client extension for Quarkus when v1 was written; the NATS provider (like the cache) then depended on **quarkus-reactive-messaging-nats-jetstream**, which pulls in SmallRye Reactive Messaging. v1 accepted that. The slimmer **quarkus-nats-jetstream-client** extension has since appeared (4.0.0.Beta1), so the `nats` module now depends on that instead: same `Client` CDI bean, connection config, TLS and dev services, without the reactive-messaging overhead. Keep the provider code against jnats' `KeyValue` interface (obtained through the quarkiverse client) so that moving to a slimmer client extension later, if one appears or is split out, touches one class. Only the `nats` module carries this dependency; `core` stays dependency-free.
+Dependency note: there was no standalone NATS client extension for Quarkus when v1 was written; the NATS provider (like the cache) then depended on **quarkus-reactive-messaging-nats-jetstream**, which pulls in SmallRye Reactive Messaging. v1 accepted that. The slimmer **quarkus-nats-jetstream-client** extension has since appeared (4.0.0.Beta1), so the `nats` module now depends on that instead: same `Client` CDI bean, connection config, TLS and dev services, without the reactive-messaging overhead. Keep the provider code against jnats' `KeyValue` interface (obtained through the quarkiverse client) so that moving to a slimmer client extension later, if one appears or is split out, touches one class. Only the `nats` module carries this dependency; `core` stays free of third-party dependencies — Quarkus's own artifacts are exempt, third-party libraries still count. Micrometer is third-party, which is why core gets only a plain-Java Lock Listener SPI and the Micrometer binding lives in the opt-in `metrics` module.
 
 Avoid the name `@Lock` (clashes with `io.quarkus.arc.Lock`). If this goes to Quarkiverse, propose it on the Quarkiverse discussions first; a maintainer might suggest folding the NATS bit into the Reactive Messaging NATS JetStream extension instead, so it's worth asking before you name things.
 
@@ -285,4 +301,4 @@ Where the v1 code differs from the sketches above, and why:
 - **Async acquisitions are not reentrant** (no thread identity to key on); a `Uni` task that locks the same key again waits for itself until the timeout. Documented on `executeLockedAsync`.
 - **Registries are created lazily**, except those referenced at build time (`@LockRegistryName`, `@Locked(registry)`, `quarkus.lock."name".type`) or carrying backend config (`quarkus.lock."name".nats.*`), which are created at startup so bucket/lease mismatches fail fast.
 - **App-defined backends**: if the application itself declares a `LockBackendFactory`, an unknown `type` is no longer a build error (the factory's type is only known at runtime); the runtime check still applies.
-- Not in v1 yet: Micrometer metrics and the health check of §7.
+- Not in v1 yet: the health check of §7 (the metrics of §7 ship via the opt-in `metrics` module).
