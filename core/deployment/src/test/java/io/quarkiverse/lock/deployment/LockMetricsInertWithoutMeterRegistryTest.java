@@ -2,13 +2,14 @@ package io.quarkiverse.lock.deployment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkiverse.lock.LockRegistry;
 import io.quarkiverse.lock.runtime.MicrometerLockListener;
 import io.quarkus.test.QuarkusExtensionTest;
@@ -46,6 +47,7 @@ class LockMetricsInertWithoutMeterRegistryTest {
         assertThat(lockListeners).as("MicrometerLockListener beans").isEmpty();
 
         // locking itself is unaffected: a real locked execution still works
-        locks.runLocked("inert", () -> { });
+        locks.runLocked("inert", () -> {
+        });
     }
 }

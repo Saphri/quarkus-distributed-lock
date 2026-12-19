@@ -11,7 +11,8 @@ class SharedBucketDifferentLeaseTest {
 
     @RegisterExtension
     static final QuarkusExtensionTest TEST = new QuarkusExtensionTest()
-            .overrideConfigKey("quarkus.messaging.nats.devservices.image-name", System.getProperty("nats.image", "nats:2.12-alpine"))
+            .overrideConfigKey("quarkus.messaging.nats.devservices.image-name",
+                    System.getProperty("nats.image", "nats:2.12-alpine"))
             .overrideConfigKey("quarkus.lock.type", "nats")
             .overrideConfigKey("quarkus.lock.a.nats.bucket", "shared")
             .overrideConfigKey("quarkus.lock.a.nats.lease", "5s")

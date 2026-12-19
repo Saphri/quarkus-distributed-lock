@@ -11,6 +11,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
@@ -19,11 +25,6 @@ import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-
 import io.quarkiverse.lock.LockRegistry;
 import io.quarkiverse.lock.LockRegistryName;
 import io.quarkiverse.lock.Locked;
@@ -131,9 +132,12 @@ class LockMetricsTest {
     @Test
     void lockMetersNeverCarryALockKeyTag() {
         // several distinct keys: if a key leaked into the tags, cardinality would grow with it
-        locks.runLocked("card-1", () -> { });
-        locks.runLocked("card-2", () -> { });
-        locks.runLocked("card-3", () -> { });
+        locks.runLocked("card-1", () -> {
+        });
+        locks.runLocked("card-2", () -> {
+        });
+        locks.runLocked("card-3", () -> {
+        });
 
         List<Meter> lockMeters = meterRegistry.getMeters().stream()
                 .filter(m -> m.getId().getName().startsWith("lock."))

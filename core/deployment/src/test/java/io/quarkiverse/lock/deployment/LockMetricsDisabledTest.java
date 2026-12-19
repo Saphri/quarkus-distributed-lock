@@ -2,12 +2,13 @@ package io.quarkiverse.lock.deployment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkiverse.lock.LockRegistry;
 import io.quarkus.test.QuarkusExtensionTest;
 
@@ -34,7 +35,8 @@ class LockMetricsDisabledTest {
 
     @Test
     void disabledMetricsRecordNoLockMeters() {
-        locks.runLocked("off", () -> { });
+        locks.runLocked("off", () -> {
+        });
 
         assertThat(meterRegistry.getMeters())
                 .extracting(m -> m.getId().getName())
