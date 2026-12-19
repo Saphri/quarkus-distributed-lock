@@ -6,6 +6,8 @@ metadata:
     - "distributed-lock"
     - "mutex"
     - "leader"
+    - "metrics"
+    - "micrometer"
   categories:
     - "miscellaneous"
   status: "experimental"

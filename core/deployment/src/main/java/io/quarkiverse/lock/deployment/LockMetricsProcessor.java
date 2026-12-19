@@ -1,27 +1,20 @@
-package io.quarkiverse.lock.metrics.deployment;
+package io.quarkiverse.lock.deployment;
 
 import java.util.Optional;
 
-import io.quarkiverse.lock.metrics.runtime.MicrometerLockListener;
+import io.quarkiverse.lock.runtime.MicrometerLockListener;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
 import io.quarkus.deployment.annotations.BuildStep;
-import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.deployment.metrics.MetricsCapabilityBuildItem;
 import io.quarkus.runtime.metrics.MetricsFactory;
 
 /**
  * Registers the shared Micrometer lock listener of this extension. The listener bean goes in only when a Micrometer
  * {@code MeterRegistry} is available in the application; whether it records anything at all is decided at runtime by
- * {@code quarkus.lock.metrics.enabled}.
+ * {@code quarkus.lock.metrics.enabled}. The base extension keeps its own {@code distributed-lock} feature identity:
+ * metrics are part of its conditional wiring, not a second feature.
  */
 class LockMetricsProcessor {
-
-    static final String FEATURE = "distributed-lock-metrics";
-
-    @BuildStep
-    FeatureBuildItem feature() {
-        return new FeatureBuildItem(FEATURE);
-    }
 
     /**
      * Registers the shared Micrometer lock listener only when a Micrometer {@code MeterRegistry} is available in the
