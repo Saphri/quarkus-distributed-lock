@@ -1,4 +1,4 @@
-package io.quarkiverse.lock.metrics.runtime;
+package io.quarkiverse.lock.runtime;
 
 import java.time.Duration;
 import java.util.Collection;
@@ -25,7 +25,6 @@ import io.quarkiverse.lock.LockListener;
 import io.quarkiverse.lock.LockRegistry;
 import io.quarkiverse.lock.LockToken;
 import io.quarkiverse.lock.RenewalOutcome;
-import io.quarkiverse.lock.runtime.LockRegistries;
 import io.quarkus.runtime.StartupEvent;
 
 /**

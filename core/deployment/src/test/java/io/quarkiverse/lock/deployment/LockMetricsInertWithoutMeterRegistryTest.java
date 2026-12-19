@@ -1,4 +1,4 @@
-package io.quarkiverse.lock.metrics.deployment;
+package io.quarkiverse.lock.deployment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import io.quarkiverse.lock.LockRegistry;
-import io.quarkiverse.lock.metrics.runtime.MicrometerLockListener;
+import io.quarkiverse.lock.runtime.MicrometerLockListener;
 import io.quarkus.test.QuarkusExtensionTest;
 
 /**
