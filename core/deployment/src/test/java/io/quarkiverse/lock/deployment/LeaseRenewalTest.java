@@ -200,7 +200,8 @@ class LeaseRenewalTest {
             await().pollInSameThread().atMost(Duration.ofSeconds(3)).until(() -> !lock.isHeldByCurrentThread());
             // declared lost before the backend-side lease (the last successful renewal) expired
             assertThat(observer.lostAt()).isBefore(backend.leases.get("partition").expiresAt());
-            assertThat(observer.events()).singleElement().satisfies(e -> assertThat(e.cause()).hasMessage("backend unreachable"));
+            assertThat(observer.events()).singleElement()
+                    .satisfies(e -> assertThat(e.cause()).hasMessage("backend unreachable"));
         } finally {
             backend.failRenewals = false;
             lock.unlock();

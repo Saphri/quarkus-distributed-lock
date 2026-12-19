@@ -125,7 +125,8 @@ class AsyncLockTest {
             locks.executeLockedAsync("el", () -> {
                 threadOfTask.set(Thread.currentThread().getName());
                 return Uni.createFrom().item("ok");
-            }).subscribe().with(i -> asyncThread.complete(Thread.currentThread().getName()), asyncThread::completeExceptionally);
+            }).subscribe().with(i -> asyncThread.complete(Thread.currentThread().getName()),
+                    asyncThread::completeExceptionally);
         });
         assertThat(blocking.get(5, TimeUnit.SECONDS)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("event-loop");

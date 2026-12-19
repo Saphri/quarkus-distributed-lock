@@ -45,7 +45,8 @@ class NatsLockTest {
     @RegisterExtension
     static final QuarkusExtensionTest TEST = new QuarkusExtensionTest()
             .withApplicationRoot(jar -> jar.addClasses(Billing.class, LostObserver.class))
-            .overrideConfigKey("quarkus.messaging.nats.devservices.image-name", System.getProperty("nats.image", "nats:2.12-alpine"))
+            .overrideConfigKey("quarkus.messaging.nats.devservices.image-name",
+                    System.getProperty("nats.image", "nats:2.12-alpine"))
             .overrideConfigKey("quarkus.lock.type", "nats")
             .overrideConfigKey("quarkus.lock.wait-timeout", "10s")
             .overrideConfigKey("quarkus.lock.nats.lease", "2s")
