@@ -22,7 +22,14 @@ Multi-module Maven project (Quarkus extension) providing distributed locks with 
 - Integration tests: `./mvnw -q -pl integration-tests -am test` (dev services, needs Docker). Native IT: `./mvnw verify -pl integration-tests -Dnative` (needs GraalVM; failsafe runs `LockResourceIT` under the native profile)
 - NATS spike: `./mvnw -f spike/pom.xml test` (standalone, needs Docker)
 
-There is no repo-level lint target; validation is the Maven build above.
+## Code formatting
+
+Spotless enforces the Eclipse formatter profile in `ide/eclipse-format.xml` (Quarkus style) with Quarkus import ordering.
+
+- By default, the build auto-formats Java sources at `process-sources`; use `./mvnw -Dno-format ...` to validate instead of rewriting files (CI does this).
+- `./mvnw spotless:apply` formats all modules explicitly; `./mvnw spotless:check` only verifies.
+- Each clone needs the pre-push hook installed once: `./mvnw spotless:install-git-pre-push-hook`. On push it runs `spotless:check`, auto-applies fixes if needed, and aborts the push so you can commit the formatted files.
+- The standalone `spike/` module is not part of the reactor and is not formatted by Spotless.
 
 ## Architecture notes
 
