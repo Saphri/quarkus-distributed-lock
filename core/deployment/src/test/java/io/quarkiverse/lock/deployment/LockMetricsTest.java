@@ -1,4 +1,4 @@
-package io.quarkiverse.lock.metrics.deployment;
+package io.quarkiverse.lock.deployment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
