@@ -37,7 +37,6 @@ import io.quarkus.test.QuarkusExtensionTest;
  */
 class LockMetricsTest {
 
-    private static final String REGISTRY = LockRegistryName.DEFAULT;
     private static final String BACKEND = "in-memory";
 
     @RegisterExtension
