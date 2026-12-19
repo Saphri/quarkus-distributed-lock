@@ -1,4 +1,4 @@
-package io.quarkiverse.lock.metrics.runtime;
+package io.quarkiverse.lock.runtime;
 
 import io.quarkus.runtime.annotations.ConfigPhase;
 import io.quarkus.runtime.annotations.ConfigRoot;

@@ -8,9 +8,8 @@ Status: experimental.
 
 | Artifact | What it is |
 |---|---|
-| `io.quarkiverse.lock:quarkus-distributed-lock` | `LockRegistry` API, `@Locked` interceptor, SPI, in-JVM backend (`in-memory`) |
+| `io.quarkiverse.lock:quarkus-distributed-lock` | `LockRegistry` API, `@Locked` interceptor, SPI, in-JVM backend (`in-memory`), Micrometer metrics via a Lock Listener (activates with any `MeterRegistry`; see [Metrics](#metrics)) |
 | `io.quarkiverse.lock:quarkus-distributed-lock-nats` | NATS JetStream KV backend (`nats`), on top of `quarkus-nats-jetstream-client` |
-| `io.quarkiverse.lock:quarkus-distributed-lock-metrics` | Micrometer metrics via a Lock Listener (opt-in; see [Metrics](#metrics)) |
 
 ## Usage
 
@@ -84,7 +83,7 @@ At startup the extension creates the bucket if it is missing. Startup fails if a
 
 ## Metrics
 
-Metrics are opt-in: add the `io.quarkiverse.lock:quarkus-distributed-lock-metrics` module. It implements a Lock Listener against Micrometer (the module brings in `quarkus-micrometer`) and is completely inert when no `MeterRegistry` bean is present — no build failure, no warning spam. Set `quarkus.lock.metrics.enabled=false` (default `true`) to turn lock metrics off without removing the module.
+Metrics are built into the base extension as a Lock Listener against Micrometer. They activate automatically at build time whenever a `MeterRegistry` is present in the application — from `quarkus-micrometer` directly or via a registry or bridge extension — and are completely inert otherwise: no transitive Micrometer dependency for applications without it, no build failure, no warning spam. Set `quarkus.lock.metrics.enabled=false` (default `true`) to turn lock metrics off at runtime without removing Micrometer.
 
 Export is your choice, and a registry extension or the OpenTelemetry bridge is required for export:
 

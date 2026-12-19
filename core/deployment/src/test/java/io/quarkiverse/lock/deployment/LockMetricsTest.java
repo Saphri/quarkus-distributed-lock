@@ -1,4 +1,4 @@
-package io.quarkiverse.lock.metrics.deployment;
+package io.quarkiverse.lock.deployment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,7 +37,6 @@ import io.quarkus.test.QuarkusExtensionTest;
  */
 class LockMetricsTest {
 
-    private static final String REGISTRY = LockRegistryName.DEFAULT;
     private static final String BACKEND = "in-memory";
 
     @RegisterExtension
