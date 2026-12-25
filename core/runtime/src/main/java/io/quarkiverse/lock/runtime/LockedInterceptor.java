@@ -108,7 +108,11 @@ public class LockedInterceptor {
     private static Locked binding(InvocationContext ctx) {
         Locked locked = null;
         if (ctx instanceof ArcInvocationContext arc) {
-            locked = arc.findIterceptorBinding(Locked.class);
+            locked = arc.getInterceptorBindings().stream()
+                    .filter(Locked.class::isInstance)
+                    .map(Locked.class::cast)
+                    .findFirst()
+                    .orElse(null);
         }
         if (locked == null) {
             locked = ctx.getMethod().getAnnotation(Locked.class);
