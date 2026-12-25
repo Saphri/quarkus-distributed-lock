@@ -8,12 +8,25 @@ updates:
       - "Saphri"
   - package-ecosystem: "maven"
     directory: "/"
+    target-branch: "main"
     schedule:
       interval: "daily"
     assignees:
       - "Saphri"
-    # Stay on the Quarkus 3.x line (and the matching quarkiverse nats-jetstream release);
-    # see AGENTS.md "Gotchas" for why 4.x is not an automatic upgrade.
+    # Keep main on its Quarkus 4 line; platform and Jackson versions stay BOM-managed.
+    ignore:
+      - dependency-name: "io.quarkus:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "io.quarkiverse.reactivemessaging.nats-jetstream:*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: "maven"
+    directory: "/"
+    target-branch: "3.40.x"
+    schedule:
+      interval: "daily"
+    assignees:
+      - "Saphri"
+    # Keep the maintenance line on Quarkus 3.40 and its BOM-managed Jackson stack.
     ignore:
       - dependency-name: "io.quarkus:*"
         update-types: ["version-update:semver-major"]
