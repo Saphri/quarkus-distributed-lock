@@ -4,6 +4,10 @@ Distributed locks for Quarkus with pluggable backends. It ships an in-JVM defaul
 
 Status: experimental.
 
+## Maintenance branches
+
+The `3.40.x` maintenance branch is based on the Quarkus 3.40 line and keeps its BOM-managed Quarkus 3.40 dependencies and JDK 17 baseline. Bug and security fixes are eligible for backport to `3.40.x`; feature work targets `main`.
+
 ## Modules
 
 | Artifact | What it is |
