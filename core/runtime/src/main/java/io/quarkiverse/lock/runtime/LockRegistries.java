@@ -134,7 +134,7 @@ public class LockRegistries {
     }
 
     void onStart(@Observes @Priority(Interceptor.Priority.LIBRARY_AFTER) StartupEvent event) {
-        Set<String> names = new TreeSet<>(LockRecorder.knownRegistries);
+        Set<String> names = new TreeSet<>(LockRegistryNames.knownRegistries);
         for (LockBackendFactory f : factories) {
             for (String name : f.configuredRegistries()) {
                 if (f.type().equals(buildConfig.type(name))) {

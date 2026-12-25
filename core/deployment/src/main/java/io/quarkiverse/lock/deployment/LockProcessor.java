@@ -24,21 +24,22 @@ import io.quarkiverse.lock.Locked;
 import io.quarkiverse.lock.OnTimeout;
 import io.quarkiverse.lock.runtime.InMemoryLockBackendFactory;
 import io.quarkiverse.lock.runtime.LockBuildTimeConfig;
-import io.quarkiverse.lock.runtime.LockRecorder;
 import io.quarkiverse.lock.runtime.LockRegistries;
+import io.quarkiverse.lock.runtime.LockRegistryNames;
 import io.quarkiverse.lock.runtime.LockRegistryProducer;
 import io.quarkiverse.lock.runtime.LockedContract;
 import io.quarkiverse.lock.runtime.LockedInterceptor;
 import io.quarkiverse.lock.spi.LockBackendFactory;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
 import io.quarkus.arc.deployment.ValidationPhaseBuildItem.ValidationErrorBuildItem;
+import io.quarkus.core.Phase;
+import io.quarkus.core.deployment.service.ServiceRegistrar;
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
-import io.quarkus.deployment.annotations.ExecutionTime;
-import io.quarkus.deployment.annotations.Record;
 import io.quarkus.deployment.builditem.AdditionalIndexedClassesBuildItem;
 import io.quarkus.deployment.builditem.CombinedIndexBuildItem;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
+import io.quarkus.deployment.builditem.ServiceStartBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveMethodBuildItem;
 import io.quarkus.runtime.configuration.ConfigurationException;
 
@@ -74,8 +75,8 @@ class LockProcessor {
     }
 
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
-    void knownRegistries(LockBuildTimeConfig config, CombinedIndexBuildItem combinedIndex, LockRecorder recorder) {
+    ServiceStartBuildItem knownRegistries(LockBuildTimeConfig config, CombinedIndexBuildItem combinedIndex,
+            ServiceRegistrar services) {
         Set<String> names = new TreeSet<>(config.registries().keySet());
         names.add(LockRegistryName.DEFAULT);
         IndexView index = combinedIndex.getIndex();
@@ -89,7 +90,11 @@ class LockProcessor {
             }
         }
         names.removeIf(String::isEmpty);
-        recorder.setKnownRegistries(names);
+        Set<String> knownRegistries = Set.copyOf(names);
+        services.forService("io.quarkiverse.lock.known-registries")
+                .atPhase(Phase.STATIC_INIT)
+                .onStart(context -> LockRegistryNames.setKnownRegistries(knownRegistries));
+        return new ServiceStartBuildItem(FEATURE);
     }
 
     @BuildStep
