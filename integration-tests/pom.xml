@@ -21,6 +21,10 @@
             <artifactId>quarkus-rest</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-rest-jackson</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.quarkiverse.lock</groupId>
             <artifactId>quarkus-distributed-lock-nats</artifactId>
         </dependency>

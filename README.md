@@ -4,9 +4,9 @@ Distributed locks for Quarkus with pluggable backends. It ships an in-JVM defaul
 
 Status: experimental.
 
-## Maintenance branches
+## Supported Quarkus lines
 
-The `3.40.x` maintenance branch is based on the Quarkus 3.40 line and keeps its BOM-managed Quarkus 3.40 dependencies and JDK 17 baseline. Bug and security fixes are eligible for backport to `3.40.x`; feature work targets `main`.
+`main` targets Quarkus 4 and JDK 21 or newer. The `3.40.x` maintenance branch targets Quarkus 3.40 and JDK 17. Each line uses its Quarkus BOM to manage platform and Jackson versions; do not pin Jackson independently. CI builds each branch with its matching JDK, and native validation currently runs on the Quarkus 4 line. New features target `main`; bug and security fixes are eligible for backport to `3.40.x`.
 
 ## Modules
 
@@ -111,8 +111,10 @@ The outcomes are not exclusive: a Skipped `@Locked(onTimeout = SKIP)` invocation
 
 ## Building
 
+Use JDK 21 or newer on `main` (Quarkus 4) and JDK 17 on `3.40.x` (Quarkus 3.40). The full reactor build includes the consuming-app integration tests and needs Docker for dev services. Native integration validation is currently run on the Quarkus 4 line and needs GraalVM/container build support.
+
 ```shell
-./mvnw install                          # unit and dev-services tests (needs Docker)
-./mvnw verify -pl integration-tests -Dnative   # native integration test (needs GraalVM)
-./mvnw -f spike/pom.xml test            # the NATS spike
+./mvnw -B clean install -Dno-format             # full reactor, including dev-services tests
+./mvnw -B install -Dnative -Dquarkus.native.container-build -Dnative.surefire.skip  # Quarkus 4 native validation
+./mvnw -f spike/pom.xml test                    # the NATS spike
 ```

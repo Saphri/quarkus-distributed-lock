@@ -38,6 +38,18 @@ public class LockResourceTest {
     }
 
     @Test
+    void jsonRoundTrip() {
+        String requestJson = "{\"fencingToken\":987654321,\"lockKey\":\"invoice-42\"}";
+        String expectedJson = "{\"lockKey\":\"invoice-42\",\"fencingToken\":987654321}";
+
+        given().contentType("application/json").body(requestJson)
+                .post("/locks/json/round-trip")
+                .then().statusCode(200)
+                .contentType("application/json")
+                .body(is(expectedJson));
+    }
+
+    @Test
     void async() {
         given().get("/locks/a1/async").then().statusCode(200).body(is("async a1"));
     }
