@@ -4,23 +4,11 @@ on:
   push:
     branches:
       - "main"
-    paths-ignore:
-      - '.gitignore'
-      - 'CODEOWNERS'
-      - 'LICENSE'
-      - '*.md'
-      - '*.adoc'
-      - '*.txt'
-      - '.all-contributorsrc'
+      - "3.40.x"
   pull_request:
-    paths-ignore:
-      - '.gitignore'
-      - 'CODEOWNERS'
-      - 'LICENSE'
-      - '*.md'
-      - '*.adoc'
-      - '*.txt'
-      - '.all-contributorsrc'
+    branches:
+      - "main"
+      - "3.40.x"
 
 permissions:
   contents: read
@@ -49,11 +37,11 @@ jobs:
         if: startsWith(matrix.os, 'windows')
 
       - uses: actions/checkout@v7
-      - name: Set up JDK 17
+      - name: Set up JDK for the target Quarkus line
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          java-version: ${{ (github.base_ref == '3.40.x' || github.ref_name == '3.40.x') && '17' || '21' }}
           cache: 'maven'
 
       - name: Build with Maven
