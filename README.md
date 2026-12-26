@@ -8,6 +8,61 @@ Status: experimental.
 
 `main` targets Quarkus 4 and JDK 21 or newer. The `3.40.x` maintenance branch targets Quarkus 3.40 and JDK 17, and is maintained through March 31, 2027. After that, the planned LTS maintenance target is Quarkus 4.2.x; this follows the upstream plan and is subject to verification. Each line uses its Quarkus BOM to manage platform and Jackson versions; do not pin Jackson independently. CI builds each branch with its matching JDK and runs native validation on both lines. New features target `main`; bug and security fixes are eligible for backport to `3.40.x`.
 
+## Releases
+
+Releases are published to [GitHub Packages](https://github.com/Saphri/quarkus-distributed-lock/packages) and [GitHub Releases](https://github.com/Saphri/quarkus-distributed-lock/releases). GitHub Packages requires authentication even for public packages.
+
+| Release line | Branch | Version | Quarkus | Java |
+|---|---|---|---|---|
+| 4.x | `main` | `4.x.y` | 4.x | 21 or newer |
+| 3.40.x | `3.40.x` | `3.40.z` | 3.40.x | 17 or newer |
+
+### Consuming from GitHub Packages
+
+Add the repository to the consuming project's `pom.xml`:
+
+```xml
+<repositories>
+  <repository>
+    <id>github</id>
+    <url>https://maven.pkg.github.com/Saphri/quarkus-distributed-lock</url>
+  </repository>
+</repositories>
+
+<dependency>
+  <groupId>io.quarkiverse.lock</groupId>
+  <artifactId>quarkus-distributed-lock</artifactId>
+  <version>4.0.0</version>
+</dependency>
+```
+
+Use `quarkus-distributed-lock-nats` as well for the NATS backend.
+
+Authenticate in `~/.m2/settings.xml` with a GitHub token that has the `read:packages` scope:
+
+```xml
+<settings>
+  <servers>
+    <server>
+      <id>github</id>
+      <username>YOUR_GITHUB_USERNAME</username>
+      <password>${env.GITHUB_PACKAGES_TOKEN}</password>
+    </server>
+  </servers>
+</settings>
+```
+
+### Publishing a release
+
+Release from `main` or `3.40.x` with the `Release` workflow, either from Actions or the GitHub CLI:
+
+```shell
+gh workflow run release.yml --ref main -f version=4.0.0 -f dry_run=true
+gh workflow run release.yml --ref 3.40.x -f version=3.40.0 -f dry_run=true
+```
+
+`dry_run` defaults to `true`. A dry run validates the version, verifies that the latest `Build` run for the branch commit succeeded, builds and tests the versioned source, and publishes nothing. Set `dry_run=false` to publish the parent and extension modules to GitHub Packages, push the `vX.Y.Z` tag, and create the GitHub Release. Release commits exist only on the tag; `main` and `3.40.x` stay at `999-SNAPSHOT`.
+
 ## Modules
 
 | Artifact | What it is |
