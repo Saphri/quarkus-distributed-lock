@@ -134,12 +134,18 @@ jobs:
 
           status=$(printf '%s' "$run" | jq -r '.status')
           conclusion=$(printf '%s' "$run" | jq -r '.conclusion // ""')
+          run_id=$(printf '%s' "$run" | jq -r '.id')
           run_url=$(printf '%s' "$run" | jq -r '.html_url')
 
-          if [[ "$status" != "completed" ]]; then
-            echo "::error::Build for ${RELEASE_SHA} is ${status}; wait for ${run_url} to finish successfully." >&2
-            exit 1
-          fi
+          while [[ "$status" != "completed" ]]; do
+            echo "Build run ${run_url} is ${status}; waiting for it to complete before releasing."
+            sleep 15
+            run=$(gh run view "$run_id" --repo "$REPOSITORY" --json status,conclusion,url)
+            status=$(printf '%s' "$run" | jq -r '.status')
+            conclusion=$(printf '%s' "$run" | jq -r '.conclusion // ""')
+            run_url=$(printf '%s' "$run" | jq -r '.url')
+          done
+
           if [[ "$conclusion" != "success" ]]; then
             echo "::error::Build for ${RELEASE_SHA} concluded ${conclusion}; see ${run_url}." >&2
             exit 1
@@ -206,6 +212,9 @@ jobs:
                 <id>github</id>
                 <username>${MAVEN_USERNAME}</username>
                 <password>${MAVEN_PASSWORD}</password>
+                <repositoryOrigins>
+                  <repositoryOrigin>https://maven.pkg.github.com</repositoryOrigin>
+                </repositoryOrigins>
               </server>
             </servers>
           </settings>
