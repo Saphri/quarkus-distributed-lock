@@ -1,0 +1,309 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Exact release version (main: 4.x.y; 3.40.x: 3.40.z)"
+        required: true
+        type: string
+      dry_run:
+        description: "Validate and build without publishing"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  actions: read
+  contents: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    name: Release from ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out the dispatched commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Validate release request
+        env:
+          VERSION: ${{ inputs.version }}
+          BRANCH: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$REF_TYPE" != "branch" ]]; then
+            echo "::error::Releases must be dispatched from a branch, not a tag." >&2
+            exit 1
+          fi
+
+          case "$BRANCH" in
+            main)
+              VERSION_REGEX='^4\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+              ;;
+            3.40.x)
+              VERSION_REGEX='^3\.40\.(0|[1-9][0-9]*)$'
+              ;;
+            *)
+              echo "::error::Releases are only supported from main and 3.40.x (got ${BRANCH})." >&2
+              exit 1
+              ;;
+          esac
+
+          if [[ ! "$VERSION" =~ $VERSION_REGEX ]]; then
+            echo "::error::Version '${VERSION}' is not valid for branch ${BRANCH}." >&2
+            exit 1
+          fi
+
+          RELEASE_TAG="v${VERSION}"
+          git fetch --tags --force --quiet origin
+
+          if git rev-parse -q --verify "refs/tags/${RELEASE_TAG}" >/dev/null; then
+            echo "::error::Tag ${RELEASE_TAG} already exists; release versions are never reused." >&2
+            exit 1
+          fi
+
+          mapfile -t existing_versions < <(
+            git tag --list 'v*' | sed 's/^v//' | grep -E "$VERSION_REGEX" | sort -V || true
+          )
+          previous_version=""
+          if (( ${#existing_versions[@]} > 0 )); then
+            previous_version="${existing_versions[-1]}"
+          fi
+
+          if [[ -n "$previous_version" ]]; then
+            highest=$(printf '%s\n' "$previous_version" "$VERSION" | sort -V | tail -n1)
+            if [[ "$highest" != "$VERSION" ]]; then
+              echo "::error::Version ${VERSION} must be greater than the previous release ${previous_version} on ${BRANCH}." >&2
+              exit 1
+            fi
+          fi
+
+          remote_sha=$(git ls-remote origin "refs/heads/${BRANCH}" | awk 'NR == 1 { print $1 }')
+          if [[ "$remote_sha" != "$RELEASE_SHA" ]]; then
+            echo "::error::${BRANCH} moved after this release was dispatched. Re-run the workflow from the new branch head." >&2
+            exit 1
+          fi
+
+          {
+            echo "RELEASE_TAG=${RELEASE_TAG}"
+            if [[ -n "$previous_version" ]]; then
+              echo "PREVIOUS_RELEASE_TAG=v${previous_version}"
+            else
+              echo "PREVIOUS_RELEASE_TAG="
+            fi
+          } >> "$GITHUB_ENV"
+
+          echo "Validated ${RELEASE_TAG} from ${BRANCH} at ${RELEASE_SHA}."
+
+      - name: Require a successful Build for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          runs=$(gh api "repos/${REPOSITORY}/actions/workflows/build.yml/runs?head_sha=${RELEASE_SHA}&branch=${BRANCH}&event=push&per_page=50")
+          run=$(printf '%s' "$runs" | jq -c --arg sha "$RELEASE_SHA" --arg branch "$BRANCH" '
+            [.workflow_runs[] | select(.head_sha == $sha and .head_branch == $branch and .event == "push")]
+            | sort_by(.created_at)
+            | last // empty
+          ')
+
+          if [[ -z "$run" ]]; then
+            echo "::error::No Build workflow run found for ${BRANCH} at ${RELEASE_SHA}." >&2
+            exit 1
+          fi
+
+          status=$(printf '%s' "$run" | jq -r '.status')
+          conclusion=$(printf '%s' "$run" | jq -r '.conclusion // ""')
+          run_url=$(printf '%s' "$run" | jq -r '.html_url')
+
+          if [[ "$status" != "completed" ]]; then
+            echo "::error::Build for ${RELEASE_SHA} is ${status}; wait for ${run_url} to finish successfully." >&2
+            exit 1
+          fi
+          if [[ "$conclusion" != "success" ]]; then
+            echo "::error::Build for ${RELEASE_SHA} concluded ${conclusion}; see ${run_url}." >&2
+            exit 1
+          fi
+
+      - name: Set up JDK for the release line
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ github.ref_name == '3.40.x' && '17' || '21' }}
+          cache: maven
+
+      - name: Create versioned release commit and tag
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          ./mvnw -B org.codehaus.mojo:versions-maven-plugin:2.18.0:set \
+            -DnewVersion="${VERSION}" \
+            -DgenerateBackupPoms=false \
+            -DprocessAllModules=true
+
+          mapfile -t changed_poms < <(git diff --name-only | sort)
+          mapfile -t expected_poms < <(
+            find . -name pom.xml \
+              -not -path './spike/*' \
+              -not -path './.git/*' \
+              -not -path '*/target/*' \
+              -printf '%P\n' | sort
+          )
+
+          if [[ "${changed_poms[*]}" != "${expected_poms[*]}" ]]; then
+            echo "::error::Version update changed unexpected files." >&2
+            printf 'Changed files:\n%s\n' "${changed_poms[@]}" >&2
+            printf 'Expected files:\n%s\n' "${expected_poms[@]}" >&2
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git commit -m "Release ${VERSION}"
+          git tag -a "v${VERSION}" -m "Release ${VERSION}"
+
+      - name: Verify the release candidate
+        run: ./mvnw -B clean install -Dno-format
+
+      - name: Configure Maven for GitHub Packages
+        if: ${{ !inputs.dry_run }}
+        env:
+          MAVEN_USERNAME: ${{ github.actor }}
+          MAVEN_PASSWORD: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          settings_file="${RUNNER_TEMP}/github-packages-settings.xml"
+          cat > "$settings_file" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+            <servers>
+              <server>
+                <id>github</id>
+                <username>${MAVEN_USERNAME}</username>
+                <password>${MAVEN_PASSWORD}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+          chmod 600 "$settings_file"
+
+      - name: Publish packages to GitHub Packages
+        if: ${{ !inputs.dry_run }}
+        env:
+          BRANCH: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          remote_sha=$(git ls-remote origin "refs/heads/${BRANCH}" | awk 'NR == 1 { print $1 }')
+          if [[ "$remote_sha" != "$RELEASE_SHA" ]]; then
+            echo "::error::${BRANCH} moved during verification; nothing was published." >&2
+            exit 1
+          fi
+
+          remote_tag=$(git ls-remote --tags origin "refs/tags/${RELEASE_TAG}")
+          if [[ -n "$remote_tag" ]]; then
+            echo "::error::Tag ${RELEASE_TAG} appeared during verification; nothing was published." >&2
+            exit 1
+          fi
+
+          ./mvnw -B deploy \
+            -DskipTests \
+            -DperformRelease=true \
+            -Dno-format \
+            -s "${RUNNER_TEMP}/github-packages-settings.xml"
+
+      - name: Push release tag
+        if: ${{ !inputs.dry_run }}
+        run: git push origin "refs/tags/${RELEASE_TAG}"
+
+      - name: Create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          notes_file="${RUNNER_TEMP}/release-notes.md"
+          notes_request=$(jq -n \
+            --arg tag "$RELEASE_TAG" \
+            --arg previous "$PREVIOUS_RELEASE_TAG" \
+            '{tag_name: $tag} + (if $previous != "" then {previous_tag_name: $previous} else {} end)')
+          generated_notes=$(printf '%s' "$notes_request" \
+            | gh api "repos/${REPOSITORY}/releases/generate-notes" --method POST --input - \
+            | jq -r '.body // ""')
+
+          quarkus_version=$(sed -n 's:.*<quarkus\.version>\(.*\)</quarkus\.version>.*:\1:p' pom.xml | head -n1)
+          java_requirement='21'
+          if [[ "$BRANCH" == "3.40.x" ]]; then
+            java_requirement='17'
+          fi
+
+          {
+            echo "## Compatibility"
+            echo
+            echo "- Release line: \`${BRANCH}\`"
+            echo "- Quarkus: \`${quarkus_version}\`"
+            echo "- Java: ${java_requirement} or newer"
+            echo
+            echo "Artifacts are published to [GitHub Packages](https://github.com/${REPOSITORY}/packages)."
+            echo "Repository configuration and credentials are documented in the [README](https://github.com/${REPOSITORY}/blob/${RELEASE_TAG}/README.md#releases)."
+            echo
+            echo "## Changes"
+            echo
+          } > "$notes_file"
+          printf '%s\n' "$generated_notes" >> "$notes_file"
+
+          make_latest='false'
+          if [[ "$BRANCH" == "main" ]]; then
+            make_latest='true'
+          fi
+
+          release_request=$(jq -n \
+            --arg tag "$RELEASE_TAG" \
+            --arg name "$VERSION" \
+            --rawfile body "$notes_file" \
+            --arg latest "$make_latest" \
+            '{tag_name: $tag, name: $name, body: $body, draft: false, prerelease: false, make_latest: $latest}')
+          release_json=$(printf '%s' "$release_request" \
+            | gh api "repos/${REPOSITORY}/releases" --method POST --input -)
+          echo "RELEASE_URL=$(printf '%s' "$release_json" | jq -r '.html_url')" >> "$GITHUB_ENV"
+
+      - name: Report result
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "Dry run passed for ${RELEASE_TAG}: no tag was pushed and no packages or release were published." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Released ${RELEASE_TAG}: ${RELEASE_URL}" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

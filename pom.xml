@@ -18,6 +18,14 @@
         </license>
     </licenses>
 
+    <distributionManagement>
+        <repository>
+            <id>github</id>
+            <name>GitHub Packages</name>
+            <url>https://maven.pkg.github.com/Saphri/quarkus-distributed-lock</url>
+        </repository>
+    </distributionManagement>
+
     <modules>
         <module>core/runtime</module>
         <module>core/deployment</module>

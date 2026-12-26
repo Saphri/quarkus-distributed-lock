@@ -8,6 +8,61 @@ Status: experimental.
 
 The `3.40.x` maintenance branch is based on the Quarkus 3.40 line and keeps its BOM-managed Quarkus 3.40 dependencies and JDK 17 baseline. Bug and security fixes are eligible for backport to `3.40.x`; feature work targets `main`.
 
+## Releases
+
+Releases are published to [GitHub Packages](https://github.com/Saphri/quarkus-distributed-lock/packages) and [GitHub Releases](https://github.com/Saphri/quarkus-distributed-lock/releases). GitHub Packages requires authentication even for public packages.
+
+| Release line | Branch | Version | Quarkus | Java |
+|---|---|---|---|---|
+| 3.40.x | `3.40.x` | `3.40.z` | 3.40.x | 17 or newer |
+| 4.x | `main` | `4.x.y` | 4.x | 21 or newer |
+
+### Consuming from GitHub Packages
+
+Add the repository to the consuming project's `pom.xml`:
+
+```xml
+<repositories>
+  <repository>
+    <id>github</id>
+    <url>https://maven.pkg.github.com/Saphri/quarkus-distributed-lock</url>
+  </repository>
+</repositories>
+
+<dependency>
+  <groupId>io.quarkiverse.lock</groupId>
+  <artifactId>quarkus-distributed-lock</artifactId>
+  <version>3.40.0</version>
+</dependency>
+```
+
+Use `quarkus-distributed-lock-nats` as well for the NATS backend.
+
+Authenticate in `~/.m2/settings.xml` with a GitHub token that has the `read:packages` scope:
+
+```xml
+<settings>
+  <servers>
+    <server>
+      <id>github</id>
+      <username>YOUR_GITHUB_USERNAME</username>
+      <password>${env.GITHUB_PACKAGES_TOKEN}</password>
+    </server>
+  </servers>
+</settings>
+```
+
+### Publishing a release
+
+Release from `3.40.x` or `main` with the `Release` workflow, either from Actions or the GitHub CLI:
+
+```shell
+gh workflow run release.yml --ref 3.40.x -f version=3.40.0 -f dry_run=true
+gh workflow run release.yml --ref main -f version=4.0.0 -f dry_run=true
+```
+
+`dry_run` defaults to `true`. A dry run validates the version, verifies that the latest `Build` run for the branch commit succeeded, builds and tests the versioned source, and publishes nothing. Set `dry_run=false` to publish the parent and extension modules to GitHub Packages, push the `vX.Y.Z` tag, and create the GitHub Release. Release commits exist only on the tag; `main` and `3.40.x` stay at `999-SNAPSHOT`.
+
 ## Modules
 
 | Artifact | What it is |
