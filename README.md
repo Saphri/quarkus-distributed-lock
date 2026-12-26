@@ -47,6 +47,9 @@ Authenticate in `~/.m2/settings.xml` with a GitHub token that has the `read:pack
       <id>github</id>
       <username>YOUR_GITHUB_USERNAME</username>
       <password>${env.GITHUB_PACKAGES_TOKEN}</password>
+      <repositoryOrigins>
+        <repositoryOrigin>https://maven.pkg.github.com</repositoryOrigin>
+      </repositoryOrigins>
     </server>
   </servers>
 </settings>
@@ -61,7 +64,7 @@ gh workflow run release.yml --ref 3.40.x -f version=3.40.0 -f dry_run=true
 gh workflow run release.yml --ref main -f version=4.0.0 -f dry_run=true
 ```
 
-`dry_run` defaults to `true`. A dry run validates the version, verifies that the latest `Build` run for the branch commit succeeded, builds and tests the versioned source, and publishes nothing. Set `dry_run=false` to publish the parent and extension modules to GitHub Packages, push the `vX.Y.Z` tag, and create the GitHub Release. Release commits exist only on the tag; `main` and `3.40.x` stay at `999-SNAPSHOT`.
+`dry_run` defaults to `true`. A dry run validates the version, waits for the latest `Build` run for the branch commit to succeed, builds and tests the versioned source, and publishes nothing. Set `dry_run=false` to publish the parent and extension modules to GitHub Packages, push the `vX.Y.Z` tag, and create the GitHub Release. Release commits exist only on the tag; `main` and `3.40.x` stay at `999-SNAPSHOT`.
 
 ## Modules
 
